@@ -629,4 +629,30 @@ describe('Dynamic token cache control', () => {
     assert.notStrictEqual(cache, undefined);
     assert.notStrictEqual(cache?.etag, undefined);
   });
+
+  test('getBulkTokensEtag matches exact uint128 token numbers without rounding', async () => {
+    const largeTokenNumber = '55340232225423622143';
+    const roundedTokenNumber = Number(largeTokenNumber).toString();
+    await db.sql`
+      UPDATE tokens SET token_number = ${largeTokenNumber}, updated_at = NOW()
+      WHERE id = 1
+    `;
+
+    const etag = await db.getBulkTokensEtag({
+      pairs: [{ principal: contract, tokenNumber: largeTokenNumber }],
+    });
+    assert.notStrictEqual(etag, undefined);
+
+    const roundedEtag = await db.getBulkTokensEtag({
+      pairs: [{ principal: contract, tokenNumber: roundedTokenNumber }],
+    });
+    assert.strictEqual(roundedEtag, undefined);
+
+    const response = await fastify.inject({
+      method: 'GET',
+      url: `/metadata/v1/search?contract=${contract}:${largeTokenNumber}`,
+    });
+    assert.strictEqual(response.statusCode, 200);
+    assert.strictEqual(response.headers.etag, `"${etag}"`);
+  });
 });

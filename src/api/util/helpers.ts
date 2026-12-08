@@ -11,16 +11,16 @@ export const isProdEnv =
 
 export function parseContractIdentifiers(
   contracts: string[]
-): { principal: string; tokenNumber: number }[] {
+): { principal: string; tokenNumber: string }[] {
   return contracts.map(contract => {
     const colonIndex = contract.lastIndexOf(':');
     if (colonIndex !== -1) {
       return {
         principal: contract.substring(0, colonIndex),
-        tokenNumber: Number(contract.substring(colonIndex + 1)),
+        tokenNumber: contract.substring(colonIndex + 1),
       };
     }
-    return { principal: contract, tokenNumber: 1 };
+    return { principal: contract, tokenNumber: '1' };
   });
 }
 

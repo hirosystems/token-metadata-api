@@ -361,7 +361,7 @@ export class PgStore extends BasePgStore {
   }
 
   async getBulkTokenMetadata(args: {
-    pairs: { principal: string; tokenNumber: number }[];
+    pairs: { principal: string; tokenNumber: string }[];
     locale?: string;
   }): Promise<DbBulkTokenMetadataItem[]> {
     if (args.pairs.length === 0) return [];
@@ -398,7 +398,7 @@ export class PgStore extends BasePgStore {
   }
 
   async getBulkTokensEtag(args: {
-    pairs: { principal: string; tokenNumber: number }[];
+    pairs: { principal: string; tokenNumber: string }[];
   }): Promise<string | undefined> {
     if (args.pairs.length === 0) return undefined;
     const principals = args.pairs.map(p => p.principal);
