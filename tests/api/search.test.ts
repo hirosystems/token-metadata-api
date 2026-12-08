@@ -254,6 +254,37 @@ describe('Search routes', () => {
     assert.strictEqual(json[0].description, 'Descripcion en espanol');
   });
 
+  test('NFT with uint128 token number exceeding safe integer range matches exact ID', async () => {
+    const principal = 'SP497E7RX3233ATBS2AB9G4WTHB63X5PBSP5VGAQ.boomboxes-cycle-12';
+    const largeTokenNumber = '55340232225423622143';
+    const roundedTokenNumber = Number(largeTokenNumber).toString();
+    await insertNftWithMetadata(principal, 'Boombox', 1n);
+    await db.sql`UPDATE tokens SET token_number = ${largeTokenNumber} WHERE id = 1`;
+
+    // Exact large ID matches via DB and HTTP endpoint.
+    const exactResults = await db.getBulkTokenMetadata({
+      pairs: [{ principal, tokenNumber: largeTokenNumber }],
+    });
+    assert.strictEqual(exactResults.length, 1);
+    assert.strictEqual(exactResults[0].token_number, largeTokenNumber);
+
+    const exactResponse = await fastify.inject({
+      method: 'GET',
+      url: `/metadata/v1/search?contract=${principal}:${largeTokenNumber}`,
+    });
+    assert.strictEqual(exactResponse.statusCode, 200);
+    assert.strictEqual(exactResponse.json().length, 1);
+    assert.strictEqual(exactResponse.json()[0].contract_id, principal);
+
+    // The JS-rounded neighbor must not falsely match the stored token.
+    const roundedResponse = await fastify.inject({
+      method: 'GET',
+      url: `/metadata/v1/search?contract=${principal}:${roundedTokenNumber}`,
+    });
+    assert.strictEqual(roundedResponse.statusCode, 200);
+    assert.strictEqual(roundedResponse.json().length, 0);
+  });
+
   test('empty contract list returns 400', async () => {
     const response = await fastify.inject({
       method: 'GET',

@@ -8,7 +8,7 @@ describe('parseContractIdentifiers', () => {
       'SP2SYHR84SDJJDK8M09HFS4KBFXPPCX9H7RZ9YVTS.hello-world',
     ]);
     assert.deepStrictEqual(result, [
-      { principal: 'SP2SYHR84SDJJDK8M09HFS4KBFXPPCX9H7RZ9YVTS.hello-world', tokenNumber: 1 },
+      { principal: 'SP2SYHR84SDJJDK8M09HFS4KBFXPPCX9H7RZ9YVTS.hello-world', tokenNumber: '1' },
     ]);
   });
 
@@ -19,7 +19,19 @@ describe('parseContractIdentifiers', () => {
     assert.deepStrictEqual(result, [
       {
         principal: 'SP497E7RX3233ATBS2AB9G4WTHB63X5PBSP5VGAQ.boomboxes-cycle-12',
-        tokenNumber: 120,
+        tokenNumber: '120',
+      },
+    ]);
+  });
+
+  test('preserves uint128 token numbers without precision loss', () => {
+    const result = parseContractIdentifiers([
+      'SP497E7RX3233ATBS2AB9G4WTHB63X5PBSP5VGAQ.boomboxes-cycle-12:55340232225423622143',
+    ]);
+    assert.deepStrictEqual(result, [
+      {
+        principal: 'SP497E7RX3233ATBS2AB9G4WTHB63X5PBSP5VGAQ.boomboxes-cycle-12',
+        tokenNumber: '55340232225423622143',
       },
     ]);
   });

@@ -244,7 +244,7 @@ export class PgStore extends BasePgStore {
         LIMIT 1
       ) AS n ON TRUE
       WHERE s.principal = ${args.contractPrincipal}
-      AND t.token_number = ${args.tokenNumber}
+      AND t.token_number = ${args.tokenNumber.toString()}
     `;
     if (result.count === 0) {
       return undefined;
@@ -361,7 +361,7 @@ export class PgStore extends BasePgStore {
   }
 
   async getBulkTokenMetadata(args: {
-    pairs: { principal: string; tokenNumber: number }[];
+    pairs: { principal: string; tokenNumber: string }[];
     locale?: string;
   }): Promise<DbBulkTokenMetadataItem[]> {
     if (args.pairs.length === 0) return [];
@@ -370,7 +370,7 @@ export class PgStore extends BasePgStore {
     return this.sql<DbBulkTokenMetadataItem[]>`
       WITH search_pairs AS (
         SELECT unnest(${principals}::text[]) AS principal,
-               unnest(${tokenNumbers}::bigint[]) AS token_number
+               unnest(${tokenNumbers}::numeric[]) AS token_number
       )
       SELECT
         s.principal,
@@ -398,7 +398,7 @@ export class PgStore extends BasePgStore {
   }
 
   async getBulkTokensEtag(args: {
-    pairs: { principal: string; tokenNumber: number }[];
+    pairs: { principal: string; tokenNumber: string }[];
   }): Promise<string | undefined> {
     if (args.pairs.length === 0) return undefined;
     const principals = args.pairs.map(p => p.principal);
@@ -406,7 +406,7 @@ export class PgStore extends BasePgStore {
     const result = await this.sql<{ etag: string }[]>`
       WITH search_pairs AS (
         SELECT unnest(${principals}::text[]) AS principal,
-               unnest(${tokenNumbers}::bigint[]) AS token_number
+               unnest(${tokenNumbers}::numeric[]) AS token_number
       )
       SELECT MAX(date_part('epoch', t.updated_at))::text AS etag
       FROM search_pairs sp

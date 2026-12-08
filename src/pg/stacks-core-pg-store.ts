@@ -382,7 +382,11 @@ export class StacksCorePgStore extends BasePgStoreModule {
         FROM tokens AS t
         INNER JOIN smart_contracts AS s ON s.id = t.smart_contract_id
         WHERE s.principal = ${event.contract_id}
-        ${event.token_ids?.length ? sql`AND t.token_number IN ${sql(event.token_ids)}` : sql``}
+        ${
+          event.token_ids?.length
+            ? sql`AND t.token_number IN ${sql(event.token_ids.map(id => id.toString()))}`
+            : sql``
+        }
       ),
       previous_modes AS (
         SELECT DISTINCT ON (a.id) a.id, COALESCE(m.update_mode, 'standard') AS update_mode
@@ -394,7 +398,7 @@ export class StacksCorePgStore extends BasePgStoreModule {
         INSERT INTO update_notifications
         (token_id, update_mode, ttl, block_height, index_block_hash, tx_id, tx_index, event_index)
         (
-          SELECT id, ${event.update_mode}, ${event.ttl ?? null},
+          SELECT id, ${event.update_mode}, ${event.ttl?.toString() ?? null},
             ${block.block_height}, ${block.index_block_hash}, ${event.tx_id}, ${event.tx_index},
             ${event.event_index}
           FROM previous_modes
@@ -519,7 +523,7 @@ export class StacksCorePgStore extends BasePgStoreModule {
         WITH insert_values (principal, type, token_number, block_height, index_block_hash, tx_id,
           tx_index) AS (VALUES ${sql([...tokenValues.values()])}),
         filtered_values AS (
-          SELECT s.id AS smart_contract_id, i.type::token_type, i.token_number::bigint,
+          SELECT s.id AS smart_contract_id, i.type::token_type, i.token_number::numeric,
             i.block_height::bigint, i.index_block_hash::text, i.tx_id::text, i.tx_index::int
           FROM insert_values AS i
           INNER JOIN smart_contracts AS s ON s.principal = i.principal::text
