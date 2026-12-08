@@ -96,6 +96,43 @@ describe('nft events', () => {
     assert.notStrictEqual(await db.getToken({ id: 1 }), undefined);
   });
 
+  test('NFT mint with uint128 token ID exceeding bigint range enqueues metadata fetch', async () => {
+    const address = 'SP1K1A1PMGW2ZJCNF46NWZWHG8TS1D23EGH1KNK60';
+    const contractId = `${address}.friedger-pool-nft`;
+    await insertAndEnqueueTestContractWithTokens(db, contractId, DbSipNumber.sip009, 1n);
+    await markAllJobsAsDone(db);
+
+    const largeTokenId = 55340232225423622143n;
+    const maxUint128TokenId = 340282366920938463463374607431768211455n;
+    await processor.processBlock(
+      new TestBlockBuilder({
+        block_height: 2,
+        index_block_hash: '0x000002',
+        parent_index_block_hash: '0x000001',
+      })
+        .addTransaction(
+          new TestTransactionBuilder({ tx_id: '0x01', sender: address })
+            .addNftMintEvent(`${contractId}::friedger-nft`, address, cvToHex(uintCV(largeTokenId)))
+            .addNftMintEvent(
+              `${contractId}::friedger-nft`,
+              address,
+              cvToHex(uintCV(maxUint128TokenId))
+            )
+            .build()
+        )
+        .build()
+    );
+
+    const jobs = await db.getPendingJobBatch({ limit: 10 });
+    assert.strictEqual(jobs.length, 2);
+    const token2 = await db.getToken({ id: 2 });
+    const token3 = await db.getToken({ id: 3 });
+    assert.deepStrictEqual(
+      [token2?.token_number, token3?.token_number].sort(),
+      [largeTokenId.toString(), maxUint128TokenId.toString()].sort()
+    );
+  });
+
   test('NFT mint is ignored if contract does not exist', async () => {
     const address = 'SP1K1A1PMGW2ZJCNF46NWZWHG8TS1D23EGH1KNK60';
     const contractId = `${address}.friedger-pool-nft`;

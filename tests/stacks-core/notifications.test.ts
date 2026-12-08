@@ -415,4 +415,62 @@ describe('token metadata notifications', () => {
 
     assert.strictEqual((await db.getPendingJobBatch({ limit: 1 })).length, 0);
   });
+
+  test('enqueues notification with uint128 token IDs and ttl exceeding bigint range', async () => {
+    const address = 'SP1K1A1PMGW2ZJCNF46NWZWHG8TS1D23EGH1KNK60';
+    const contractId = `${address}.friedger-pool-nft`;
+    await insertAndEnqueueTestContractWithTokens(db, contractId, DbSipNumber.sip009, 1n);
+
+    const largeTokenId = 55340232225423622143n;
+    const maxUint128Ttl = 340282366920938463463374607431768211455n;
+    await processor.processBlock(
+      new TestBlockBuilder({
+        block_height: 2,
+        index_block_hash: '0x000002',
+        parent_index_block_hash: '0x000001',
+      })
+        .addTransaction(
+          new TestTransactionBuilder({ tx_id: '0x01', sender: address })
+            .addNftMintEvent(`${contractId}::friedger-nft`, address, cvToHex(uintCV(largeTokenId)))
+            .build()
+        )
+        .build()
+    );
+    await markAllJobsAsDone(db);
+
+    await processor.processBlock(
+      new TestBlockBuilder({
+        block_height: 3,
+        index_block_hash: '0x000003',
+        parent_index_block_hash: '0x000002',
+      })
+        .addTransaction(
+          new TestTransactionBuilder({ tx_id: '0x02', sender: address })
+            .addContractEvent(
+              contractId,
+              cvToHex(
+                tupleCV({
+                  notification: bufferCV(Buffer.from('token-metadata-update')),
+                  payload: tupleCV({
+                    'token-class': bufferCV(Buffer.from('nft')),
+                    'contract-id': bufferCV(Buffer.from(contractId)),
+                    'token-ids': listCV([uintCV(largeTokenId)]),
+                    'update-mode': bufferCV(Buffer.from('dynamic')),
+                    ttl: uintCV(maxUint128Ttl),
+                  }),
+                })
+              )
+            )
+            .build()
+        )
+        .build()
+    );
+
+    const jobs = await db.getPendingJobBatch({ limit: 10 });
+    assert.strictEqual(jobs.length, 1);
+    assert.strictEqual(jobs[0].token_id, 2);
+    const notif = await getLatestTokenNotification(db, 2);
+    assert.strictEqual(notif?.update_mode, 'dynamic');
+    assert.strictEqual(notif?.ttl, maxUint128Ttl.toString());
+  });
 });

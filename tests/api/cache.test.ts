@@ -615,4 +615,18 @@ describe('Dynamic token cache control', () => {
     assert.strictEqual(response.headers.expires, undefined);
     assert.strictEqual(response.headers.etag, undefined);
   });
+
+  test('getTokenCacheInfo handles uint128 token numbers exceeding bigint range', async () => {
+    const largeTokenNumber = 55340232225423622143n;
+    await db.sql`
+      UPDATE tokens SET token_number = ${largeTokenNumber.toString()}, updated_at = NOW()
+      WHERE id = 1
+    `;
+    const cache = await db.getTokenCacheInfo({
+      contractPrincipal: contract,
+      tokenNumber: largeTokenNumber,
+    });
+    assert.notStrictEqual(cache, undefined);
+    assert.notStrictEqual(cache?.etag, undefined);
+  });
 });
