@@ -121,6 +121,70 @@ describe('ProcessTokenJob', () => {
       assert.strictEqual(token?.total_supply, '1997500000000');
     });
 
+    test('preserves zero decimals and zero total supply for FT', async () => {
+      const agent = new MockAgent();
+      agent.disableNetConnect();
+      const interceptor = agent.get(
+        `http://${ENV.STACKS_NODE_RPC_HOST}:${ENV.STACKS_NODE_RPC_PORT}`
+      );
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-name',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(stringUtf8CV('ZeroToken')),
+        });
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-token-uri',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(noneCV()),
+        });
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-symbol',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(stringUtf8CV('ZERO')),
+        });
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-decimals',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(uintCV(0)),
+        });
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-total-supply',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(uintCV(0)),
+        });
+      setGlobalDispatcher(agent);
+
+      const processor = new ProcessTokenJob({ db, job: tokenJob, network: 'mainnet' });
+      await processor.work();
+
+      const token = await db.getToken({ id: 1 });
+      assert.notStrictEqual(token, undefined);
+      assert.strictEqual(token?.name, 'ZeroToken');
+      assert.strictEqual(token?.symbol, 'ZERO');
+      assert.strictEqual(token?.decimals, 0);
+      assert.strictEqual(token?.total_supply, '0');
+    });
+
     test('keeps contract FT info if metadata fetch fails', async () => {
       const agent = new MockAgent();
       agent.disableNetConnect();
@@ -699,6 +763,56 @@ describe('ProcessTokenJob', () => {
         InvalidTokenError
       );
     });
+
+    test('passes encoded u0 argument and processes metadata for token number 0n', async () => {
+      await db.sql`UPDATE tokens SET token_number = 0 WHERE id = 1`;
+      const origGetToken = db.getToken.bind(db);
+      const getTokenMock = mock.method(db, 'getToken', async (args: { id: number }) => {
+        const token = await origGetToken(args);
+        return token ? { ...token, token_number: BigInt(token.token_number) } : undefined;
+      });
+      try {
+        const expectedArg = cvToHex(uintCV(0));
+        let receivedArgs: string[] | undefined;
+        const agent = new MockAgent();
+        agent.disableNetConnect();
+        agent
+          .get(`http://${ENV.STACKS_NODE_RPC_HOST}:${ENV.STACKS_NODE_RPC_PORT}`)
+          .intercept({
+            path: '/v2/contracts/call-read/ABCD/test-nft/get-token-uri',
+            method: 'POST',
+            body: body => {
+              const parsed = JSON.parse(body) as { arguments: string[] };
+              receivedArgs = parsed.arguments;
+              return true;
+            },
+          })
+          .reply(200, {
+            okay: true,
+            result: cvToHex(stringUtf8CV(`${server.url}{id}.json`)),
+          });
+        server.serve('/0.json', {
+          body: {
+            name: 'Zero NFT #0',
+            image: 'https://example.com/0.png',
+          },
+        });
+        setGlobalDispatcher(agent);
+
+        await new ProcessTokenJob({ db, job: tokenJob, network: 'mainnet' }).work();
+
+        assert.deepStrictEqual(receivedArgs, [expectedArg]);
+        const bundle = await db.getTokenMetadataBundle({
+          contractPrincipal: 'ABCD.test-nft',
+          tokenNumber: 0,
+        });
+        assert.strictEqual(bundle.token.uri, `${server.url}0.json`);
+        assert.strictEqual(bundle.metadataLocale?.metadata.name, 'Zero NFT #0');
+        assert.strictEqual(bundle.metadataLocale?.metadata.image, 'https://example.com/0.png');
+      } finally {
+        getTokenMock.mock.restore();
+      }
+    });
   });
 
   describe('SFT', () => {
@@ -758,6 +872,51 @@ describe('ProcessTokenJob', () => {
       assert.strictEqual(token?.uri, null);
       assert.strictEqual(token?.decimals, 6);
       assert.strictEqual(token?.total_supply, '200200200');
+    });
+
+    test('preserves zero decimals and zero total supply for SFT', async () => {
+      const agent = new MockAgent();
+      agent.disableNetConnect();
+      const interceptor = agent.get(
+        `http://${ENV.STACKS_NODE_RPC_HOST}:${ENV.STACKS_NODE_RPC_PORT}`
+      );
+      interceptor
+        .intercept({
+          path: `/v2/contracts/call-read/${address}/${contractId}/get-token-uri`,
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(noneCV()),
+        });
+      interceptor
+        .intercept({
+          path: `/v2/contracts/call-read/${address}/${contractId}/get-decimals`,
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(uintCV(0)),
+        });
+      interceptor
+        .intercept({
+          path: `/v2/contracts/call-read/${address}/${contractId}/get-total-supply`,
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(uintCV(0)),
+        });
+      setGlobalDispatcher(agent);
+
+      const processor = new ProcessTokenJob({ db, job: tokenJob, network: 'mainnet' });
+      await processor.work();
+
+      const token = await db.getToken({ id: 1 });
+      assert.notStrictEqual(token, undefined);
+      assert.strictEqual(token?.uri, null);
+      assert.strictEqual(token?.decimals, 0);
+      assert.strictEqual(token?.total_supply, '0');
     });
   });
 

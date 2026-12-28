@@ -318,6 +318,7 @@ export class PgStore extends BasePgStore {
           s.fungible_token_name,
           m.image,
           m.cached_image,
+          m.cached_thumbnail_image,
           COUNT(*) OVER() as total
         FROM tokens AS t
         ${validMetadataOnly ? sql`INNER` : sql`LEFT`} JOIN metadata AS m ON t.id = m.token_id

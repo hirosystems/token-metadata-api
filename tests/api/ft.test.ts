@@ -305,10 +305,10 @@ describe('FT routes', () => {
         id: tokenJob.token_id ?? 0,
         values: {
           token: {
-            name: item.name,
-            symbol: item.symbol,
-            decimals: item.decimals,
-            total_supply: item.total_supply?.toString(),
+            name: item.name ?? null,
+            symbol: item.symbol ?? null,
+            decimals: item.decimals ?? null,
+            total_supply: item.total_supply?.toString() ?? null,
             uri: item.uri ?? null,
           },
           metadataLocales: skipMetadata
@@ -322,10 +322,10 @@ describe('FT routes', () => {
                     l10n_locale: 'en',
                     l10n_uri: null,
                     l10n_default: true,
-                    description: item.description ?? '',
-                    image: item.image ?? '',
-                    cached_image: item.cached_image ?? '',
-                    cached_thumbnail_image: item.cached_thumbnail_image ?? '',
+                    description: item.description ?? null,
+                    image: item.image ?? null,
+                    cached_image: item.cached_image ?? null,
+                    cached_thumbnail_image: item.cached_thumbnail_image ?? null,
                   },
                 },
               ],
@@ -603,6 +603,74 @@ describe('FT routes', () => {
       assert.strictEqual(json2.results[0].symbol, 'STSW');
       assert.strictEqual(json2.results[1].symbol, 'MIA');
       assert.strictEqual(json2.results[2].symbol, 'MEME');
+    });
+
+    test('omits null fields, preserves zero decimals, and includes thumbnail uri', async () => {
+      await insertFt(
+        {
+          name: 'No Metadata Token',
+          symbol: 'NOMETA',
+          decimals: null,
+          total_supply: null,
+          uri: 'https://example.com/missing.json',
+          tx_id: '0x1111111111111111111111111111111111111111111111111111111111111111',
+          principal: 'SP22PCWZ9EJMHV4PHVS0C8H3B3E4Q079ZHY6CXDS1.no-meta-token',
+        },
+        true
+      );
+      await insertFt({
+        name: 'Zero Decimal Token',
+        symbol: 'ZERO',
+        decimals: 0,
+        total_supply: '0',
+        uri: 'https://example.com/zero.json',
+        description: 'Zero decimals',
+        image: 'https://example.com/zero.png',
+        cached_image: 'https://cdn.example.com/zero.png',
+        cached_thumbnail_image: 'https://cdn.example.com/zero-thumb.png',
+        tx_id: '0x2222222222222222222222222222222222222222222222222222222222222222',
+        principal: 'SP22PCWZ9EJMHV4PHVS0C8H3B3E4Q079ZHY6CXDS1.zero-token',
+      });
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: '/metadata/v1/ft?order_by=name&order=asc',
+      });
+      assert.strictEqual(response.statusCode, 200);
+      const json = response.json();
+      assert.strictEqual(json.total, 2);
+      assert.deepStrictEqual(json.results[0], {
+        name: 'No Metadata Token',
+        symbol: 'NOMETA',
+        token_uri: 'https://example.com/missing.json',
+        tx_id: '0x1111111111111111111111111111111111111111111111111111111111111111',
+        sender_address: 'SP22PCWZ9EJMHV4PHVS0C8H3B3E4Q079ZHY6CXDS1',
+        asset_identifier: 'SP22PCWZ9EJMHV4PHVS0C8H3B3E4Q079ZHY6CXDS1.no-meta-token::ft-token',
+        contract_principal: 'SP22PCWZ9EJMHV4PHVS0C8H3B3E4Q079ZHY6CXDS1.no-meta-token',
+      });
+      assert.deepStrictEqual(json.results[1], {
+        name: 'Zero Decimal Token',
+        symbol: 'ZERO',
+        decimals: 0,
+        total_supply: '0',
+        token_uri: 'https://example.com/zero.json',
+        description: 'Zero decimals',
+        image_uri: 'https://cdn.example.com/zero.png',
+        image_thumbnail_uri: 'https://cdn.example.com/zero-thumb.png',
+        image_canonical_uri: 'https://example.com/zero.png',
+        tx_id: '0x2222222222222222222222222222222222222222222222222222222222222222',
+        sender_address: 'SP22PCWZ9EJMHV4PHVS0C8H3B3E4Q079ZHY6CXDS1',
+        asset_identifier: 'SP22PCWZ9EJMHV4PHVS0C8H3B3E4Q079ZHY6CXDS1.zero-token::ft-token',
+        contract_principal: 'SP22PCWZ9EJMHV4PHVS0C8H3B3E4Q079ZHY6CXDS1.zero-token',
+      });
+
+      const showResponse = await fastify.inject({
+        method: 'GET',
+        url: '/metadata/v1/ft/SP22PCWZ9EJMHV4PHVS0C8H3B3E4Q079ZHY6CXDS1.zero-token',
+      });
+      assert.strictEqual(showResponse.statusCode, 200);
+      assert.strictEqual(showResponse.json().decimals, 0);
+      assert.strictEqual(showResponse.json().total_supply, '0');
     });
   });
 });

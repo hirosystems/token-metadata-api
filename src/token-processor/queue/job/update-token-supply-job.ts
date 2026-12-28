@@ -88,7 +88,7 @@ export class UpdateTokenSupplyJob extends Job {
     let fTotalSupply: PgNumeric | undefined;
     try {
       const totalSupply = await client.readUIntFromContract('get-total-supply', arg);
-      if (totalSupply) fTotalSupply = totalSupply.toString();
+      if (totalSupply !== undefined) fTotalSupply = totalSupply.toString();
     } catch (error) {
       // We'll treat Clarity errors here as if the supply was `undefined` to accommodate ALEX's
       // wrapped tokens which return an error in `get-total-supply`.
@@ -96,7 +96,7 @@ export class UpdateTokenSupplyJob extends Job {
         throw error;
       }
     }
-    if (!fTotalSupply) {
+    if (fTotalSupply === undefined) {
       logger.warn(`UpdateTokenSupplyJob total supply not found for ${this.description()}`);
       return;
     }

@@ -58,6 +58,32 @@ describe('UpdateTokenSupplyJob', () => {
       assert.strictEqual(token?.total_supply, '1997500000000');
     });
 
+    test('updates token supply to zero', async () => {
+      await db.core.updateTokenSupply({ id: 1, total_supply: '1997500000000' });
+      const agent = new MockAgent();
+      agent.disableNetConnect();
+      const interceptor = agent.get(
+        `http://${ENV.STACKS_NODE_RPC_HOST}:${ENV.STACKS_NODE_RPC_PORT}`
+      );
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-total-supply',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(uintCV(0)),
+        });
+      setGlobalDispatcher(agent);
+
+      const processor = new UpdateTokenSupplyJob({ db, job: tokenSupplyJob, network: 'mainnet' });
+      await processor.work();
+
+      const token = await db.getToken({ id: 1 });
+      assert.notStrictEqual(token, undefined);
+      assert.strictEqual(token?.total_supply, '0');
+    });
+
     test('accepts FTs with incorrect total supply return type', async () => {
       const agent = new MockAgent();
       agent.disableNetConnect();
@@ -126,6 +152,32 @@ describe('UpdateTokenSupplyJob', () => {
       const token = await db.getToken({ id: 1 });
       assert.notStrictEqual(token, undefined);
       assert.strictEqual(token?.total_supply, '200200200');
+    });
+
+    test('updates semi fungible token supply to zero', async () => {
+      await db.core.updateTokenSupply({ id: 1, total_supply: '200200200' });
+      const agent = new MockAgent();
+      agent.disableNetConnect();
+      const interceptor = agent.get(
+        `http://${ENV.STACKS_NODE_RPC_HOST}:${ENV.STACKS_NODE_RPC_PORT}`
+      );
+      interceptor
+        .intercept({
+          path: `/v2/contracts/call-read/${address}/${contractId}/get-total-supply`,
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(uintCV(0)),
+        });
+      setGlobalDispatcher(agent);
+
+      const processor = new UpdateTokenSupplyJob({ db, job: tokenSupplyJob, network: 'mainnet' });
+      await processor.work();
+
+      const token = await db.getToken({ id: 1 });
+      assert.notStrictEqual(token, undefined);
+      assert.strictEqual(token?.total_supply, '0');
     });
   });
 });
