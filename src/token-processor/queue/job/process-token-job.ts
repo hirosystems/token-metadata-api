@@ -88,14 +88,14 @@ export class ProcessTokenJob extends Job {
 
     let fDecimals: number | undefined;
     const decimals = await client.readUIntFromContract('get-decimals');
-    if (decimals) {
+    if (decimals !== undefined) {
       fDecimals = Number(decimals.toString());
     }
 
     let fTotalSupply: PgNumeric | undefined;
     try {
       const totalSupply = await client.readUIntFromContract('get-total-supply');
-      if (totalSupply) fTotalSupply = totalSupply.toString();
+      if (totalSupply !== undefined) fTotalSupply = totalSupply.toString();
     } catch (error) {
       // We'll treat Clarity errors here as if the supply was `undefined` to accommodate ALEX's
       // wrapped tokens which return an error in `get-total-supply`.
@@ -111,7 +111,10 @@ export class ProcessTokenJob extends Job {
       } catch (error) {
         // If the fetch error is retryable, rethrow for job retry. If it's not but we don't have any
         // data to display otherwise, rethrow so we can mark the job as failed/invalid.
-        if (error instanceof RetryableJobError || !(name || symbol || fDecimals || fTotalSupply)) {
+        if (
+          error instanceof RetryableJobError ||
+          !(name || symbol || fDecimals !== undefined || fTotalSupply !== undefined)
+        ) {
           throw error;
         }
         logger.warn(
@@ -156,13 +159,13 @@ export class ProcessTokenJob extends Job {
 
     let fDecimals: number | undefined;
     const decimals = await client.readUIntFromContract('get-decimals', arg);
-    if (decimals) {
+    if (decimals !== undefined) {
       fDecimals = Number(decimals.toString());
     }
 
     let fTotalSupply: PgNumeric | undefined;
     const totalSupply = await client.readUIntFromContract('get-total-supply', arg);
-    if (totalSupply) {
+    if (totalSupply !== undefined) {
       fTotalSupply = totalSupply.toString();
     }
 
@@ -188,7 +191,7 @@ export class ProcessTokenJob extends Job {
   ): Promise<string | undefined> {
     const uri = await client.readStringFromContract(
       'get-token-uri',
-      tokenNumber ? [this.uIntCv(tokenNumber)] : undefined
+      tokenNumber !== undefined ? [this.uIntCv(tokenNumber)] : undefined
     );
     if (!uri) {
       return;

@@ -121,6 +121,70 @@ describe('ProcessTokenJob', () => {
       assert.strictEqual(token?.total_supply, '1997500000000');
     });
 
+    test('preserves zero decimals and zero total supply for FT', async () => {
+      const agent = new MockAgent();
+      agent.disableNetConnect();
+      const interceptor = agent.get(
+        `http://${ENV.STACKS_NODE_RPC_HOST}:${ENV.STACKS_NODE_RPC_PORT}`
+      );
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-name',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(stringUtf8CV('ZeroToken')),
+        });
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-token-uri',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(noneCV()),
+        });
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-symbol',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(stringUtf8CV('ZERO')),
+        });
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-decimals',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(uintCV(0)),
+        });
+      interceptor
+        .intercept({
+          path: '/v2/contracts/call-read/ABCD/test-ft/get-total-supply',
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(uintCV(0)),
+        });
+      setGlobalDispatcher(agent);
+
+      const processor = new ProcessTokenJob({ db, job: tokenJob, network: 'mainnet' });
+      await processor.work();
+
+      const token = await db.getToken({ id: 1 });
+      assert.notStrictEqual(token, undefined);
+      assert.strictEqual(token?.name, 'ZeroToken');
+      assert.strictEqual(token?.symbol, 'ZERO');
+      assert.strictEqual(token?.decimals, 0);
+      assert.strictEqual(token?.total_supply, '0');
+    });
+
     test('keeps contract FT info if metadata fetch fails', async () => {
       const agent = new MockAgent();
       agent.disableNetConnect();
@@ -758,6 +822,51 @@ describe('ProcessTokenJob', () => {
       assert.strictEqual(token?.uri, null);
       assert.strictEqual(token?.decimals, 6);
       assert.strictEqual(token?.total_supply, '200200200');
+    });
+
+    test('preserves zero decimals and zero total supply for SFT', async () => {
+      const agent = new MockAgent();
+      agent.disableNetConnect();
+      const interceptor = agent.get(
+        `http://${ENV.STACKS_NODE_RPC_HOST}:${ENV.STACKS_NODE_RPC_PORT}`
+      );
+      interceptor
+        .intercept({
+          path: `/v2/contracts/call-read/${address}/${contractId}/get-token-uri`,
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(noneCV()),
+        });
+      interceptor
+        .intercept({
+          path: `/v2/contracts/call-read/${address}/${contractId}/get-decimals`,
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(uintCV(0)),
+        });
+      interceptor
+        .intercept({
+          path: `/v2/contracts/call-read/${address}/${contractId}/get-total-supply`,
+          method: 'POST',
+        })
+        .reply(200, {
+          okay: true,
+          result: cvToHex(uintCV(0)),
+        });
+      setGlobalDispatcher(agent);
+
+      const processor = new ProcessTokenJob({ db, job: tokenJob, network: 'mainnet' });
+      await processor.work();
+
+      const token = await db.getToken({ id: 1 });
+      assert.notStrictEqual(token, undefined);
+      assert.strictEqual(token?.uri, null);
+      assert.strictEqual(token?.decimals, 0);
+      assert.strictEqual(token?.total_supply, '0');
     });
   });
 
