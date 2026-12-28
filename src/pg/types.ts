@@ -293,16 +293,16 @@ export type DbBulkTokenMetadataItem = {
 };
 
 export type DbFungibleTokenMetadataItem = {
-  name?: string;
-  symbol?: string;
-  decimals?: number;
-  total_supply?: string;
-  uri?: string;
-  description?: string;
+  name?: string | null;
+  symbol?: string | null;
+  decimals?: number | null;
+  total_supply?: string | null;
+  uri?: string | null;
+  description?: string | null;
   tx_id: string;
   principal: string;
-  image?: string;
-  fungible_token_name?: string;
-  cached_image?: string;
-  cached_thumbnail_image?: string;
+  image?: string | null;
+  fungible_token_name?: string | null;
+  cached_image?: string | null;
+  cached_thumbnail_image?: string | null;
 };
